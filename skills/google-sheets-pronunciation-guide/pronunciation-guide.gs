@@ -81,6 +81,12 @@ function addPronunciationNotes() {
     return;
   }
 
+  // Names with no usable URL in the guide. These still get a note, but the text
+  // can't be hyperlinked — this is the usual reason only *some* notes are linked.
+  var namesWithoutUrl = guideEntries
+    .filter(function(e) { return !e.audioUrl; })
+    .map(function(e) { return e.name; });
+
   var lastRow = sheet.getLastRow();
   if (lastRow < PRONUNCIATION_CONFIG.startRow) {
     ui.alert('No data rows found starting at row ' + PRONUNCIATION_CONFIG.startRow + '.');
@@ -191,6 +197,13 @@ function addPronunciationNotes() {
 
   var summary = 'Done.\n\nUpdated: ' + updated + ' row(s)';
   if (skipped)       summary += '\nSkipped (manual content): ' + skipped;
+  if (namesWithoutUrl.length) {
+    summary += '\n\nNot hyperlinked — no URL in guide column ' +
+               PRONUNCIATION_CONFIG.audioUrlColumn + ' (' + namesWithoutUrl.length +
+               ' of ' + guideEntries.length + '):\n' +
+               namesWithoutUrl.slice(0, 30).join(', ') +
+               (namesWithoutUrl.length > 30 ? ', …' : '');
+  }
   if (errors.length) summary += '\n\nErrors (' + errors.length + '):\n' + errors.join('\n');
   ui.alert(summary);
 }
