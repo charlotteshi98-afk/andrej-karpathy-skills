@@ -314,24 +314,54 @@ function buildNameMatcher(name) {
 // ─── Debug helper ────────────────────────────────────────────────────────────
 
 // Run this directly from the Apps Script editor (not via the menu) to diagnose
-// why audio links aren't appearing. It shows: whether the Sheets API is reachable,
-// what URL (if any) was found for each entry, and the raw cell values in column E.
+// why audio links aren't appearing. It prints Name / filename / URL side by side
+// so a row misalignment between the names and the pasted URLs is obvious, and
+// reports how many rows in the URL column are actually filled.
 function debugPronunciationGuide() {
   var ui = SpreadsheetApp.getUi();
   var lines = [];
 
-  // 1. Show what's actually sitting in the URL column
+  // 1. Show Name | display filename | URL together, row by row. If the URLs were
+  //    pasted one row off, the filename and the URL's row won't agree.
   try {
     var guideSheet = SpreadsheetApp.openById(PRONUNCIATION_CONFIG.guideSheetId)
                        .getSheetByName(PRONUNCIATION_CONFIG.guideTabName);
     var vals   = guideSheet.getDataRange().getValues();
     var urlCol = columnLetterToIndex(PRONUNCIATION_CONFIG.audioUrlColumn) - 1;
+    var eCol   = columnLetterToIndex(PRONUNCIATION_CONFIG.audioLinkColumnFallback) - 1;
+
+    // Locate the Name column by header, exactly as loadPronunciationGuide() does
+    var nameCol = -1, headerRow = -1;
+    for (var hr = 0; hr < vals.length && nameCol === -1; hr++) {
+      for (var hc = 0; hc < vals[hr].length; hc++) {
+        if (normalizeHeader(vals[hr][hc]) === normalizeHeader(PRONUNCIATION_CONFIG.nameHeader)) {
+          nameCol = hc; headerRow = hr; break;
+        }
+      }
+    }
+    lines.push('Name column: ' + (nameCol === -1 ? 'NOT FOUND'
+               : 'index ' + nameCol + ' (header on row ' + (headerRow + 1) + ')'));
+
     var filled = 0;
     for (var r = 1; r < vals.length; r++) {
       if (String((vals[r] || [])[urlCol] || '').trim()) filled++;
     }
     lines.push('URL column ' + PRONUNCIATION_CONFIG.audioUrlColumn + ': ' +
                filled + ' of ' + (vals.length - 1) + ' rows filled');
+
+    // Alignment check: Name (col A-ish) vs filename (E) vs URL (Z), rows 2-13.
+    lines.push('\nrow | name | ' + PRONUNCIATION_CONFIG.audioLinkColumnFallback +
+               ' (filename) | ' + PRONUNCIATION_CONFIG.audioUrlColumn + ' (URL tail)');
+    for (var k = 1; k <= Math.min(12, vals.length - 1); k++) {
+      var row  = vals[k] || [];
+      var url  = String(row[urlCol] || '').trim();
+      // Last 12 chars of the URL is enough to tell two Drive links apart
+      var tail = url ? '…' + url.slice(-12) : '(blank)';
+      var nm = nameCol > -1 ? String(row[nameCol] || '').trim() : '';
+      lines.push('  ' + (k + 1) + ' | ' + (nm || '-') +
+                 ' | ' + (String(row[eCol] || '').trim() || '-') + ' | ' + tail);
+    }
+    Logger.log(lines.join('\n'));
     lines.push('\nFirst 5 values:');
     for (var i = 1; i <= Math.min(5, vals.length - 1); i++) {
       lines.push('  row ' + (i + 1) + ': ' +
