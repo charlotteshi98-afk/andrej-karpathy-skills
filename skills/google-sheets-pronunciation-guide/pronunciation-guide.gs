@@ -387,6 +387,72 @@ function debugPronunciationGuide() {
 }
 
 
+// ─── xlsx link probe ─────────────────────────────────────────────────────────
+
+// Answers one question: does the guide's .xlsx file itself store the audio links
+// as real hyperlinks? An .xlsx keeps external links in each worksheet's .rels
+// part. If they're there, we can read them straight from the file — no
+// conversion to Google Sheets, no copy, always live.
+//
+// Run from the Apps Script editor and read the dialog. Read-only: it downloads
+// the file and inspects it, and changes nothing.
+function probeGuideXlsxLinks() {
+  var ui  = SpreadsheetApp.getUi();
+  var out = [];
+
+  var blob;
+  try {
+    // For a non-Google file (.xlsx) getBlob() returns the raw file bytes
+    blob = DriveApp.getFileById(PRONUNCIATION_CONFIG.guideSheetId).getBlob();
+  } catch (e) {
+    ui.alert('Could not download the guide file:\n' + e.message);
+    return;
+  }
+
+  var parts;
+  try {
+    parts = Utilities.unzip(blob.setContentType('application/zip'));
+  } catch (e) {
+    ui.alert('Could not unzip the file — it may not be a real .xlsx:\n' + e.message);
+    return;
+  }
+  out.push('Unzipped ' + parts.length + ' parts from the .xlsx.');
+
+  var targets = [];
+  var hyperlinkTags = 0;
+  parts.forEach(function(p) {
+    var name = p.getName();
+    if (name.indexOf('worksheets/') === -1) return; // only worksheet parts + their rels
+    var text = p.getDataAsString();
+    if (text.indexOf('<hyperlink') > -1) hyperlinkTags++;
+    var re = /Target="(https?:[^"]+)"/g, m;
+    while ((m = re.exec(text)) !== null) targets.push(m[1]);
+  });
+
+  out.push('Worksheet parts with <hyperlink> tags: ' + hyperlinkTags);
+  out.push('External link targets found: ' + targets.length);
+
+  var driveLinks = targets.filter(function(t) {
+    return /drive\.google\.com|docs\.google\.com/.test(t);
+  });
+  out.push('…of which Drive links: ' + driveLinks.length);
+
+  if (targets.length) {
+    out.push('\nFirst 10 targets:');
+    targets.slice(0, 10).forEach(function(t) { out.push('  ' + t.slice(0, 90)); });
+    out.push('\nVERDICT: the links ARE stored in the file.');
+    out.push('They can be read without converting to Google Sheets.');
+  } else {
+    out.push('\nVERDICT: no hyperlinks stored in the file.');
+    out.push('The chips exist only on Google\'s side, so reading them');
+    out.push('requires the guide to be a native Google Sheet.');
+  }
+
+  Logger.log(out.join('\n'));
+  ui.alert('xlsx link probe', out.join('\n'), ui.ButtonSet.OK);
+}
+
+
 // ─── Rich-text construction ───────────────────────────────────────────────────
 
 function buildGeneratedLine(entry) {
